@@ -1,0 +1,151 @@
+<!doctype html>
+<html lang="th">
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>ติดตั้ง K-NAM Classroom Tools</title>
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+    body {
+      background: #f3f6fb;
+      color: #142747;
+      font:
+        17px/1.65 "Noto Sans Thai",
+        Tahoma,
+        sans-serif;
+      margin: 0;
+    }
+    main {
+      width: min(92%, 740px);
+      margin: 5vh auto;
+      padding: clamp(18px, 5vw, 47px);
+      background: white;
+      border-radius: 24px;
+      border: 1px solid #dae3ef;
+    }
+    h1 {
+      font-size: clamp(24px, 4vw, 34px);
+      line-height: 1.25;
+      margin: 16px 0;
+    }
+    h2 {
+      font-size: 20px;
+    }
+    a {
+      color: #2855c6;
+      font-weight: 700;
+    }
+    li {
+      margin: 13px 0;
+    }
+    button {
+      background: #ffca48;
+      color: #122852;
+      border: 0;
+      border-radius: 12px;
+      font: inherit;
+      font-weight: 700;
+      padding: 12px 23px;
+      cursor: pointer;
+    }
+    button:disabled {
+      opacity: 0.5;
+    }
+    small {
+      color: #516885;
+    }
+    textarea {
+      width: 100%;
+      height: 210px;
+      border-radius: 9px;
+      padding: 14px;
+    }
+    #status {
+      font-size: 15px;
+    }
+  </style>
+  <main>
+    <a href="./">← กลับไปยังเครื่องมือ</a>
+    <h1>ติดตั้ง K-NAM Classroom Tools</h1>
+    <p>
+      เชื่อมเครื่องมือทั้ง 5 กับชีตส่วนตัวของครู
+      ใช้คอมพิวเตอร์ติดตั้งครั้งเดียวต่อไฟล์
+    </p>
+    <button id="copy" disabled>คัดลอกโค้ดสำหรับติดตั้ง</button>
+    <p id="status" role="status">กำลังโหลดโค้ด…</p>
+    <details id="source">
+      <summary>ดูโค้ดทั้งหมดก่อนติดตั้ง</summary>
+      <textarea id="script" aria-label="โค้ด Apps Script" readonly></textarea>
+    </details>
+    <ol>
+      <li>
+        คัดลอกโค้ดด้านบน แล้วเปิดชีตฐานข้อมูล K-NAM หรือ<a
+          href="https://sheets.new"
+          target="_blank"
+          rel="noopener"
+          >สร้าง Google ชีตเปล่า</a
+        >
+        ในบัญชีของคุณ
+      </li>
+      <li>
+        ไปที่ <b>ส่วนขยาย → Apps Script</b> วางโค้ดแทนฟังก์ชันตัวอย่างใน
+        <b>Code.gs</b> ของโปรเจกต์ใหม่ แล้วกดบันทึก
+      </li>
+      <li>
+        เลือกฟังก์ชัน <b>setup</b> ที่แถบเครื่องมือ กด
+        <b>เรียกใช้ (Run)</b> ตรวจสอบและอนุญาตสิทธิ์สำหรับบัญชีครู
+      </li>
+      <li>
+        กลับไปที่ชีต โหลดหน้าใหม่ แล้วเลือก
+        <b>K-NAM → เปิดเครื่องมือห้องเรียน</b> เมื่อเห็น “บันทึกใน Google Sheets
+        แล้ว” ให้ลองเพิ่มห้องแล้วเปิดใหม่เพื่อตรวจข้อมูล
+      </li>
+    </ol>
+    <h2>สำหรับเปิดจากมือถือหรือใช้ลิงก์แยก</h2>
+    <p>
+      ใน Apps Script กด Deploy → New deployment → Web app เลือก Execute as
+      <b>Me</b> และ Who has access <b>Only myself</b> แล้วกด Deploy
+      เปิดลิงก์ที่ลงท้ายด้วย /exec ต่อท้ายด้วย <b>?tool=001</b> ถึง
+      <b>?tool=005</b> เพื่อเลือกโปรแกรม
+    </p>
+    <small
+      >ชีตนี้เก็บรายชื่อนักเรียน โปรดเก็บเป็นส่วนตัว หากจะแจกให้ครูคนอื่น
+      ให้ส่งลิงก์หน้าติดตั้งนี้เพื่อให้แต่ละคนสร้างฐานข้อมูลของตนเอง
+      ข้อมูลจากโหมดเบราว์เซอร์จะไม่ย้ายเข้าชีตอัตโนมัติ</small
+    >
+  </main>
+  <script src="bundle.js"></script>
+  <script>
+    const copy = document.getElementById("copy"),
+      info = document.getElementById("status"),
+      code = document.getElementById("script");
+    Promise.all(
+      ["Code.gs", "index.html"].map(async (file) => {
+        const result = await fetch(file, { cache: "no-store" });
+        if (!result.ok) throw Error(file);
+        return result.text();
+      }),
+    )
+      .then(([server, html]) => {
+        code.value = bundle(server, html);
+        copy.disabled = false;
+        info.textContent = "พร้อมคัดลอกทั้ง 5 โปรแกรมในไฟล์เดียว";
+      })
+      .catch(
+        () =>
+          (info.textContent =
+            "กรุณาเปิดหน้าติดตั้งผ่าน GitHub Pages หรือใช้ไฟล์ Code.gs ฉบับรวมในชุดดาวน์โหลด"),
+      );
+    copy.onclick = async () => {
+      try {
+        await navigator.clipboard.writeText(code.value);
+        info.textContent = "คัดลอกแล้ว วางลงใน Code.gs ได้เลย";
+      } catch {
+        document.getElementById("source").open = true;
+        code.select();
+        info.textContent = "กด Ctrl+C หรือ Command+C เพื่อคัดลอกโค้ดที่เลือก";
+      }
+    };
+  </script>
+</html>
