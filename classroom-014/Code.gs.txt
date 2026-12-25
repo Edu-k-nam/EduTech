@@ -1,0 +1,36 @@
+function setup() {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const props = PropertiesService.getScriptProperties();
+  const token = props.getProperty('token') || Utilities.getUuid();
+  props.setProperties({token:token, book:ss.getId()});
+  const sh = ss.getSheetByName('ตั้งค่า') || ss.insertSheet('ตั้งค่า');
+  sh.getRange('A1:B1').setValues([['รหัสเชื่อมต่อ (เก็บเป็นความลับ)',token]]);
+  sh.autoResizeColumns(1,2);
+}
+function doGet(){return ContentService.createTextOutput('K-NAM 014 ready')}
+function doPost(e) {
+  const reply = o => ContentService.createTextOutput(JSON.stringify(o)).setMimeType(ContentService.MimeType.JSON);
+  try {
+    const p = PropertiesService.getScriptProperties();
+    const data = JSON.parse(e.postData.contents);
+    if(!data.token || data.token!==p.getProperty('token'))return reply({ok:false});
+    if(!Array.isArray(data.rows)||data.rows.length>350||!data.rows.length)throw Error();
+    const rows = data.rows.map(r=>{
+      if(!Array.isArray(r)||r.length>8)throw Error();
+      return Array.from({length:8},(_,i)=>{
+        const v=r[i];
+        if(typeof v==='number')return v;
+        const s=String(v||'').slice(0,200);
+        return /^\s*[=+@-]/.test(s)?"'"+s:s;
+      });
+    });
+    const name='ผล '+Utilities.formatDate(new Date(),'Asia/Bangkok','yyyyMMdd HHmmss')+' '+Utilities.getUuid().slice(0,4);
+    const sh=SpreadsheetApp.openById(p.getProperty('book')).insertSheet(name);
+    sh.getRange(1,1,rows.length,8).setValues(rows);
+    sh.getRange('A1:H2').setBackground('#112338').setFontColor('#ffffff').setFontWeight('bold');
+    sh.setFrozenRows(2);
+    sh.autoResizeColumns(1,8);
+    SpreadsheetApp.flush();
+    return reply({ok:true,name:name});
+  }catch(err){return reply({ok:false})}
+}
