@@ -5,11 +5,11 @@ button,a.dl{border:none;background:#fff1de;color:#831930;padding:10px 16px;borde
 @media(max-width:780px){.grid{grid-template-columns:1fr}.stats{grid-template-columns:1fr 1fr}section{padding:24px 5%;background-size:auto 100%;background-position:65% center;background-image:linear-gradient(90deg,#500411 5%,#50041188 47%,transparent 76%),var(--photo)}section small{font-size:10px;letter-spacing:1px}section span{max-width:55%;font-size:13px}nav button{font-size:14px;padding:8px}article,details{padding:13px}header{gap:7px}header button{font-size:13px;padding:9px}header img{width:36px;height:36px}header small{font-size:10px}h1{font-size:clamp(21px,5vw,35px)}}
 @media(max-width:540px){section{background-size:100% 100%,auto 65%;background-repeat:no-repeat;background-position:center,right top;background-image:linear-gradient(0deg,#530210 35%,transparent 65%),var(--photo);padding-top:150px}section span{max-width:100%}h1{font-size:28px}h1 br{display:none}section button{margin-top:12px}}
 @media print{body>*{display:none!important}#report{display:block!important}body{background:white;font-size:12pt}h3{break-after:avoid}.thumb{width:120px;height:95px}p{white-space:pre-wrap}}
-</style></head><body>
+#me{max-width:45%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}#tools .grow{min-width:0;flex-basis:260px}#choose{display:block;max-width:100%}#wipe{background:#fff0ee;color:#94132d}</style></head><body>
 <header><img id="logo" alt="EduTech"><div><strong>K-NAM 019</strong><small>CLASSROOM TOOLS</small></div><button class="gold end" onclick="profile()" id="me">ข้อมูลครู</button></header>
 <main><section><small>✦ PERFORMANCE AGREEMENT</small><h1>ข้อตกลงในการ<br>พัฒนางาน PA</h1><span>แฟ้มผลงานครู • 3 ด้าน 15 ตัวชี้วัด</span><button class="gold" onclick="edit('1.1',true)">＋ เพิ่มหลักฐาน</button></section>
 <div class="row"><small class="grow" id="mode"></small><button class="mini" onclick="report()">พิมพ์ / PDF</button></div>
-<nav id="tabs"></nav><div id="view">กำลังเปิดแฟ้ม…</div></main><footer>จัดทำโดย EduTech-by-K-NAM • ใช้งานฟรี</footer><div id="report"></div><dialog id="dlg"></dialog><div id="notice" hidden role="status"></div>
+<article id="tools" hidden style="margin-top:12px"><div class="row"><label class="grow" style="margin:0">แฟ้มครูในเครื่อง<select id="choose" onchange="moveTo(this.value)"></select></label><button class="red" onclick="profile(true)">＋ เพิ่มครูใหม่</button><button class="mini" onclick="profile()">แก้ไขครูคนนี้</button></div><div class="row" style="margin-top:12px"><small class="grow">ทุกคนที่ใช้โปรไฟล์เบราว์เซอร์นี้เปิดดูได้ทุกแฟ้ม</small><button class="mini" onclick="erase(false)">ลบแฟ้มนี้</button><button class="mini" id="wipe" onclick="erase(true)">ล้างทุกแฟ้ม</button></div></article><nav id="tabs"></nav><div id="view">กำลังเปิดแฟ้ม…</div></main><footer>จัดทำโดย EduTech-by-K-NAM • ใช้งานฟรี</footer><div id="report"></div><dialog id="dlg"></dialog><div id="notice" hidden role="status"></div>
 <script>
 const $=id=>document.getElementById(id),esc=x=>String(x??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';'),cloud=!!window.google?.script?.run
 $('logo').src=document.querySelector('link').href
@@ -19,23 +19,91 @@ const prompts=['ชื่อประเด็นท้าทาย','สภา�
 let data={},files=[],page=0,db,timer,busy=false,ready=false
 function toast(t){let n=$('notice');n.textContent=t;n.hidden=false;clearTimeout(timer);timer=setTimeout(()=>n.hidden=true,3500)}
 function local(k,v){return new Promise((yes,no)=>{let t=db.transaction('pa',v===undefined?'readonly':'readwrite'),s=t.objectStore('pa'),r=v===undefined?s.get(k):s.put(v,k);t.oncomplete=()=>yes(r.result);t.onabort=()=>no(t.error)})}
-async function api(op,x={}){
-if(cloud)return new Promise((yes,no)=>google.script.run.withSuccessHandler(yes).withFailureHandler(no).pa(op,x))
-if(op==='load')return await local('state')||{data:{},files:[]}
-if(op==='get')return local(x.id)
-let s=await api('load')
-if(op==='save')s.data[x.key]=x.value
-if(op==='upload'){let id=crypto.randomUUID(),{body,...meta}=x;await local(id,body);s.files.unshift({...meta,id,date:Date.now()})}
-await local('state',s);return s}
+let current='',roster=[],revision=0
+const blank=()=>({data:{},files:[]})
+function change(op,x={}){
+ return new Promise((resolve,reject)=>{
+ const tx=db.transaction('pa','readwrite'),s=tx.objectStore('pa'),q=s.get('pa19-roster')
+ let result,model,failure
+ function read(key,fn){let r=s.get(key);r.onsuccess=()=>fn(r.result)}
+ function stop(){failure=Error('แฟ้มมีการเปลี่ยนแปลงในแท็บอื่น กรุณาโหลดหน้าใหม่');tx.abort()}
+ q.onsuccess=()=>{
+ model=q.result||{rows:[{id:'state'}],last:'state',rev:0}
+ let id=current||model.last
+ if(op!=='load'&&model.rev!==revision)return stop()
+ if(op==='switch')id=x.id
+ if(op==='new'&&(roster.length>1||Object.keys(data).length||files.length)){id=crypto.randomUUID();model.rows.push({id})}
+ if(!model.rows.some(r=>r.id===id))return stop()
+ read(id,old=>{
+ let doc=old||blank()
+ function finish(){
+ const row=model.rows.find(r=>r.id===id)
+ row.name=doc.data.profile?.[0]||'ยังไม่ได้ระบุชื่อ'
+ row.school=doc.data.profile?.[2]||''
+ row.total=doc.files.length
+ if(op!=='load'&&op!=='switch')model.rev++
+ model.last=id;result=doc;s.put(model,'pa19-roster')
+ }
+ if(op==='clear'||op==='remove'){
+ if(op==='clear'){s.clear();model.rows=[]}
+ else{doc.files.forEach(a=>s.delete(a.id));s.delete(id);model.rows=model.rows.filter(r=>r.id!==id)}
+ if(!model.rows.length)model.rows.push({id:crypto.randomUUID()})
+ id=model.rows[0].id
+ read(id,v=>{doc=v||blank();finish()});return
+ }
+ if(op==='save')doc.data[x.key]=x.value
+ if(op==='new'||op==='teacher'){doc.data.profile=x.profile;if(x.photo)doc.data.photo=x.photo}
+ if(op==='upload'){let fid=crypto.randomUUID(),{body,...meta}=x;s.put(body,fid);doc.files.unshift({...meta,id:fid,date:Date.now()})}
+ if(!['switch','load'].includes(op))s.put(doc,id)
+ finish()
+ })
+ }
+ tx.oncomplete=()=>{current=model.last;roster=model.rows;revision=model.rev;resolve(result)}
+ tx.onabort=()=>reject(failure||tx.error||Error('บันทึกไม่ได้'))
+ })
+}
+async function api(op,x={}){return op==='get'?local(x.id):change(op,x)}
+function controls(){
+ $('choose').innerHTML=roster.map((r,i)=>'<option value="'+r.id+'" '+(r.id===current?'selected':'')+'>'+(i+1)+'. '+esc(r.name)+(r.school?' • '+esc(r.school):'')+' ('+r.total+' ไฟล์)</option>').join('')
+ $('tools').hidden=false
+ $('wipe').textContent='ล้างทุกแฟ้ม ('+roster.length+')'
+ $('me').textContent=data.profile?.[0]||'ข้อมูลครู'
+}
+function allowed(){if(!ready||busy)return false;if(dirty){toast('บันทึกประเด็นท้าทายก่อนเปลี่ยนแฟ้ม');return false}return true}
+async function moveTo(id){
+ $('choose').value=current
+ if(!allowed())return
+ busy=true
+ try{({data,files}=await change('switch',{id}));$('report').replaceChildren();render(0)}
+ catch(e){toast(e.message)}finally{busy=false}
+}
+function erase(all){
+ if(!allowed())return
+ let who=all?'ทุกแฟ้มในเบราว์เซอร์นี้ รวม '+roster.length+' แฟ้ม':'เฉพาะแฟ้มที่ '+(roster.findIndex(r=>r.id===current)+1)+' • '+esc(data.profile?.[0]||'ยังไม่ได้ระบุชื่อ')+' ('+files.length+' ไฟล์)'
+ let word=all?'ล้างทั้งหมด':'ลบแฟ้ม'
+ modal('ยืนยันการลบข้อมูล','<p><b>'+who+'</b></p><p>ข้อมูลครู รูปประจำตัว คำอธิบาย ประเด็นท้าทาย และไฟล์หลักฐานจะถูกลบถาวร กู้คืนไม่ได้ ไม่มีผลกับ Google Drive หรือ Google Sheets</p><form onsubmit="event.preventDefault();removeTeacher(this,'+all+')"><label>พิมพ์ “'+word+'” เพื่อยืนยัน<input required autocomplete="off" pattern="'+word+'"></label><div class="row"><button class="red">ยืนยันลบถาวร</button><button type="button" onclick="if(!busy)dlg.close()">ยกเลิก</button></div></form>')
+}
+async function removeTeacher(form,all){
+ await commit(form,async()=>{({data,files}=await change(all?'clear':'remove'));page=0;$('report').replaceChildren()})
+}
+function profile(fresh=false){
+ if(!allowed())return
+ modal(fresh?'เพิ่มครูใหม่':'แก้ไขแฟ้มปัจจุบัน','<form onsubmit="event.preventDefault();saveTeacher(this,'+fresh+')">'+fields.map((t,i)=>'<label>'+t+'<input required pattern=".*\\S.*" name="p" maxlength="180" value="'+(fresh?'':esc(data.profile?.[i]))+'"></label>').join('')+'<label>รูปประจำตัว (ไม่บังคับ)<input type="file" name="pic" accept="image/png,image/jpeg,image/webp"></label><button class="red">'+(fresh?'สร้างแฟ้มใหม่':'บันทึกข้อมูล')+'</button></form>')
+}
+function saveTeacher(f,fresh){commit(f,async()=>{
+ let photo=f.pic.files.length?await preview(f.pic.files[0],320):''
+ ;({data,files}=await change(fresh?'new':'teacher',{profile:new FormData(f).getAll('p').map(t=>t.trim()),photo}))
+ page=0;$('report').replaceChildren()
+})}
 async function start(){try{if(!cloud)db=await new Promise((y,n)=>{let r=indexedDB.open('knam019',1);r.onupgradeneeded=()=>r.result.createObjectStore('pa');r.onsuccess=()=>y(r.result);r.onerror=()=>n(r.error)})
-let s=await api('load');data=s.data;files=s.files;ready=true;$('mode').textContent=cloud?s.email+' • บันทึกในระบบโรงเรียน ผู้ดูแลเข้าถึงได้':'โหมดส่วนตัว • เก็บในเบราว์เซอร์นี้เท่านั้น หลีกเลี่ยงเครื่องส่วนรวม การล้างข้อมูลเว็บจะลบแฟ้ม';render()}catch(e){$('view').textContent='เปิดแฟ้มไม่ได้ • '+e.message}}
+let s=await api('load');data=s.data;files=s.files;ready=true;$('mode').textContent=cloud?s.email+' • บันทึกในระบบโรงเรียน ผู้ดูแลเข้าถึงได้':'เก็บเฉพาะเบราว์เซอร์นี้ • การล้างข้อมูลเว็บไซต์จะลบทุกแฟ้ม';render()}catch(e){$('view').textContent='เปิดแฟ้มไม่ได้ • '+e.message}}
 const list=k=>files.filter(f=>f.key===k),keys=i=>Object.keys(items).filter(k=>!i||k.startsWith(i+'.')),count=i=>keys(i).filter(k=>list(k).length).length
 function cards(a){return '<div class="files">'+a.map(f=>'<button class="file" onclick="openFile('+files.indexOf(f)+')">'+(f.thumb?'<img class="thumb" alt="" src="'+esc(f.thumb)+'">':'▤ ' )+'<span>'+esc(f.name)+'<small>'+f.key+' • '+esc(f.type)+' • '+new Date(f.date).toLocaleString('th-TH')+'</small></span></button>').join('')+'</div>'}
 function rows(i){return keys(i).map(k=>'<div class="item"><div class="row"><b class="grow">'+k+' '+items[k]+'</b><button class="mini" onclick="edit(\''+k+'\')">'+(list(k).length?'ดู / เพิ่ม':'＋ บันทึก')+'</button></div><div class="note muted">'+esc(data[k])+'</div>'+cards(list(k))+'</div>').join('')}
 function challenge(printing=false){return prompts.map((p,i)=>(heads[i]?'<h3>'+heads[i]+'</h3>':'')+(printing?'<b>'+p+'</b><p>'+esc(data.challenge?.[i]||'—')+'</p>':'<label>'+p+'<textarea name="c" maxlength="2500">'+esc(data.challenge?.[i])+'</textarea></label>')).join('')}
 function render(next=page,focus=0){
 if(dirty&&!confirm('ออกโดยไม่บันทึกประเด็นท้าทายหรือไม่'))return
-dirty=false;page=next
+dirty=false;page=next;controls()
 $('me').textContent=data.profile?.[0]||'ข้อมูลครู'
 $('tabs').innerHTML=tabs.map((t,i)=>'<button class="'+(i===page?'active':'')+'" onclick="render('+i+')">'+t+'</button>').join('')
 let p=data.profile||[],v=$('view')
@@ -47,13 +115,11 @@ if(next||focus)$('tabs').scrollIntoView()}
 let dirty=false
 function filterFiles(q){$('hist').innerHTML=cards(files.filter(f=>(f.name+f.key+f.type+items[f.key]).toLowerCase().includes(q.toLowerCase())))||'';if(!$('hist').innerText)$('hist').textContent='ไม่พบไฟล์'}
 const dlg=$('dlg')
-dlg.oncancel=e=>{if(busy)e.preventDefault()}
+dlg.addEventListener('close',()=>{if(!dlg.open)dlg.replaceChildren()});dlg.oncancel=e=>{if(busy)e.preventDefault()}
 function modal(title,html){dlg.innerHTML='<div class="row"><h3 class="grow">'+esc(title)+'</h3><button aria-label="ปิด" onclick="if(!busy)dlg.close()">×</button></div>'+html+'<div id="err" role="alert"></div>';if(!dlg.open)dlg.showModal()}
 async function saveValue(key,value){let s=await api('save',{key,value});data=s.data;files=s.files}
-async function commit(form,fn){if(busy)return;busy=true;let b=form.querySelector('button'),old=b.textContent;b.disabled=true;b.textContent='กำลังบันทึก…';try{await fn();if(dlg.open)dlg.close();if(page===2&&form.closest('dialog')){}else{dirty=false;render()}toast('บันทึกแล้ว')}catch(e){if(dlg.open)$('err').textContent=e.message;else toast(e.message)}finally{busy=false;b.textContent=old;b.disabled=false}}
-function profile(){if(!ready||busy)return;modal('ข้อมูลครู','<form onsubmit="event.preventDefault();saveTeacher(this)">'+fields.map((t,i)=>'<label>'+t+'<input required pattern=".*\\S.*" name="p" maxlength="180" value="'+esc(data.profile?.[i])+'"></label>').join('')+'<label>รูปประจำตัว (ไม่บังคับ)<input type="file" name="pic" accept="image/png,image/jpeg,image/webp"></label><button class="red">บันทึกข้อมูล</button></form>')}
-function saveTeacher(f){commit(f,async()=>{if(f.pic.files.length)await saveValue('photo',await preview(f.pic.files[0],320));await saveValue('profile',new FormData(f).getAll('p'))})}
-function edit(k,choose=false){if(!ready||busy)return;modal('หลักฐานการพัฒนางาน','<form onsubmit="event.preventDefault();upload(this)"><label>ตัวชี้วัด<select name="ind" onchange="edit(this.value,true)" '+(choose?'':'disabled')+'>'+keys().map(x=>'<option value="'+x+'" '+(x===k?'selected':'')+'>'+x+' '+items[x]+'</option>').join('')+'</select></label><b>'+items[k]+'</b><label>ทำอะไรบ้าง (ไม่บังคับ)<textarea name="note" maxlength="5000">'+esc(data[k])+'</textarea></label><label>ประเภท<select name="kind"><option>อัตโนมัติ</option>'+types.map(x=>'<option>'+x+'</option>').join('')+'</select></label><label>แนบไฟล์ได้หลายไฟล์<input type="file" multiple name="docs" accept=".png,.jpg,.jpeg,.webp,.pdf,.docx,.xlsx,.pptx"></label><p class="muted">JPG, PNG, WebP, PDF, DOCX, XLSX, PPTX ไม่เกิน 5 MB ต่อไฟล์ กรุณาปิดบังข้อมูลนักเรียนก่อนแนบ</p><button class="red">บันทึกหลักฐาน</button></form>'+cards(list(k)))}
+async function commit(form,fn){if(busy)return;busy=true;let b=form.querySelector('button'),old=b.textContent;b.disabled=true;b.textContent='กำลังบันทึก…';try{await fn();if(dlg.open)dlg.close();if(page===2&&form.closest('dialog')){}else{dirty=false;render()}toast('บันทึกแล้ว');dlg.replaceChildren()}catch(e){if(dlg.open)$('err').textContent=e.message;else toast(e.message)}finally{busy=false;b.textContent=old;b.disabled=false}}
+function edit(k,choose=false){if(!allowed())return;modal('หลักฐานการพัฒนางาน','<form onsubmit="event.preventDefault();upload(this)"><label>ตัวชี้วัด<select name="ind" onchange="edit(this.value,true)" '+(choose?'':'disabled')+'>'+keys().map(x=>'<option value="'+x+'" '+(x===k?'selected':'')+'>'+x+' '+items[x]+'</option>').join('')+'</select></label><b>'+items[k]+'</b><label>ทำอะไรบ้าง (ไม่บังคับ)<textarea name="note" maxlength="5000">'+esc(data[k])+'</textarea></label><label>ประเภท<select name="kind"><option>อัตโนมัติ</option>'+types.map(x=>'<option>'+x+'</option>').join('')+'</select></label><label>แนบไฟล์ได้หลายไฟล์<input type="file" multiple name="docs" accept=".png,.jpg,.jpeg,.webp,.pdf,.docx,.xlsx,.pptx"></label><p class="muted">JPG, PNG, WebP, PDF, DOCX, XLSX, PPTX ไม่เกิน 5 MB ต่อไฟล์ กรุณาปิดบังข้อมูลนักเรียนก่อนแนบ</p><button class="red">บันทึกหลักฐาน</button></form>'+cards(list(k)))}
 async function preview(f,size){if(f.size>5242880||!/^image\/(png|jpeg|webp)$/.test(f.type))throw Error('กรุณาใช้ JPG, PNG หรือ WebP ไม่เกิน 5 MB');let a=await createImageBitmap(f),c=document.createElement('canvas'),r=Math.min(1,size/Math.max(a.width,a.height));c.width=Math.max(1,a.width*r);c.height=Math.max(1,a.height*r);c.getContext('2d').drawImage(a,0,0,c.width,c.height);a.close();return c.toDataURL('image/jpeg',.65)}
 function upload(f){commit(f,async()=>{let key=f.ind.value,arr=[...f.docs.files];if(arr.some(a=>!a.size||a.size>5242880||!/[.](png|jpe?g|webp|pdf|docx|xlsx|pptx)$/i.test(a.name)))throw Error('ตรวจชนิดและขนาดไฟล์อีกครั้ง')
 if(f.note.value!==(data[key]||''))await saveValue(key,f.note.value)
