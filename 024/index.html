@@ -52,13 +52,13 @@ function load(change=null){
 }
 function done(r){rows=r.rows;role=r.role;$('user').textContent=r.email;$('msg').textContent='';render()}
 function page(n){history.replaceState(null,'',location.pathname);app=n;render()}
-function render(){document.title='K-NAM 024 Smart Class 0'+app+' • '+titles[app-24]+' • '+school;
+function render(){document.title='K-NAM 024 Smart Class • '+titles[app-24]+' • '+school;
  if(!titles[app-24])app=24
- $('nav').innerHTML=titles.map((v,i)=>'<button class="'+(app===24+i?'on':'')+'" onclick="page('+(24+i)+')">0'+(24+i)+' · '+v+'</button>').join('')
+ $('nav').innerHTML=titles.map((v,i)=>'<button class="'+(app===24+i?'on':'')+'" onclick="page('+(24+i)+')">' +v+'</button>').join('')
  current=rows.filter(x=>x.year==$('year').value&&($('room').value==='ทุกห้อง'||x.room===$('room').value)&&(x.app===24||x.term===$('term').value))
  childrenList()
  let can=$('room').value!=='ทุกห้อง'&&(role!=='subject'||[25,28].includes(app))
- $('view').innerHTML='<h2>0'+app+' '+titles[app-24]+'</h2><div id="stats" class="cards"></div>'+(app!==29&&can?'<section class="edit"><form id="form"></form></section>':'')+'<div class="bar"><button onclick="print()">พิมพ์ / PDF</button><button onclick="csv()">ส่งออก CSV สำหรับ Excel</button></div><section class="scroll" id="table"></section><div id="extra"></div>'
+ $('view').innerHTML='<h2>'+titles[app-24]+'</h2><div id="stats" class="cards"></div>'+(app!==29&&can?'<section class="edit"><form id="form"></form></section>':'')+'<div class="bar"><button onclick="print()">พิมพ์ / PDF</button><button onclick="csv()">ส่งออก CSV สำหรับ Excel</button></div><section class="scroll" id="table"></section><div id="extra"></div>'
  if($('form'))edit()
  list()
 }
