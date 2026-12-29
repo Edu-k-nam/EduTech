@@ -15,5 +15,46 @@
     allow="autoplay; fullscreen; picture-in-picture; clipboard-write"
     allowfullscreen>
   </iframe>
+
+<style>
+#knamConsent{max-width:480px;width:calc(100% - 44px);box-sizing:border-box;background:linear-gradient(135deg,#23143e,#0e102b);color:#fff;border:1px solid #d9b86d;border-radius:22px;padding:24px;box-shadow:0 20px 80px #000a;font:16px/1.6 system-ui,sans-serif}#knamConsent::backdrop{background:#03051ccc}#knamConsent h2{color:#ffde8d;margin-top:0}#knamConsent button,#knamMicBadge button{cursor:pointer;border:0;border-radius:12px;padding:10px 14px;background:#ffd67d;color:#1c1530;font-weight:700;font-size:15px}#knamConsent .secondary{background:#36304b;color:white}#knamMicBadge{position:fixed;z-index:2147483647;bottom:12px;right:12px;background:#15132e;color:white;border:1px solid #d9b86d;padding:7px 10px;border-radius:14px;font:13px system-ui;box-shadow:0 4px 14px #0008}#knamMicBadge[hidden]{display:none}#knamMicBadge button{padding:5px 9px;font-size:12px;margin-left:8px}
+</style>
+<dialog id="knamConsent" aria-labelledby="micTitle"><h2 id="micTitle">🎙️ ประเมินเสียงร้อง</h2><p>ขอให้ผู้ร้องยินยอมเปิดไมโครโฟนสำหรับเพลงนี้ ระบบวิเคราะห์สัญญาณบนเครื่องเท่านั้น ไม่อัดเสียงหรือส่งเสียงออกไป คะแนนนี้เพื่อความสนุก ไม่ได้เทียบกับทำนองเพลงต้นฉบับ</p><p>ใช้ไมค์ใกล้ผู้ร้อง ลดเสียงลำโพงที่เข้ามาในไมค์ เพื่อให้ผลสะท้อนเสียงร้องมากขึ้น</p><button id="knamYes">ยินยอมและเปิดไมค์</button> <button id="knamNo" class="secondary">ไม่เปิด</button></dialog>
+<div id="knamMicBadge" hidden><span id="knamMicText">🎙️ ไมค์พร้อม</span><button id="knamStop">ปิดไมค์</button></div>
+<script>
+(() => {
+'use strict';
+const channel='KNAM_SCORE_V1', trusted='https://n-mhvpxhjbkx6hcmxzmbqo4occ7pzwbxrpg5mqeiy-0lu-script.googleusercontent.com';
+const iframe=document.querySelector('iframe'), dialog=document.getElementById('knamConsent'), badge=document.getElementById('knamMicBadge'), label=document.getElementById('knamMicText');
+let peer=null, stream=null, ctx=null, analyser=null, timer=null, stats=null, track='', gen=0, playing=false, armed=false;
+const clamp=(x)=>Math.max(0,Math.min(1,x));
+function inside(source){try{let w=source;for(let i=0;i<5;i++){if(w===iframe.contentWindow)return true;if(w===window||w===w.parent)return false;w=w.parent;}}catch(_){}return false;}
+function send(type, extra={}){if(peer)peer.source.postMessage({channel,id:peer.id,type,...extra},peer.origin);}
+function fresh(){return {frames:0, voiced:0, quality:0, sum:0, square:0, clipped:0};}
+function stop(close=true){gen++;clearInterval(timer);timer=null;playing=false;armed=false;if(stream)stream.getTracks().forEach(t=>t.stop());stream=null;analyser=null;stats=null;track='';badge.hidden=true;if(dialog.open)dialog.close();if(close&&ctx){ctx.close().catch(()=>{});ctx=null;}}
+function setPlaying(value){playing=!!value; if(stream)stream.getAudioTracks().forEach(t=>{t.enabled=playing;});label.textContent=playing?'🎙️ กำลังประเมินเสียงร้อง':'🎙️ ไมค์พร้อม (รอเล่นเพลง)';}
+function sample(){if(!playing||!analyser||!stats)return;const buf=new Float32Array(analyser.fftSize);analyser.getFloatTimeDomainData(buf);let sq=0,mean=0,clipped=0;for(const x of buf){mean+=x;sq+=x*x;if(Math.abs(x)>.97)clipped++;}mean/=buf.length;const rms=Math.sqrt(Math.max(0,sq/buf.length-mean*mean));stats.frames++;if(clipped/buf.length>.015)stats.clipped++;if(rms<.009)return;
+const step=4, rate=ctx.sampleRate/step, size=Math.floor(buf.length/step), lo=Math.max(2,Math.floor(rate/850)), hi=Math.min(Math.floor(size/3),Math.ceil(rate/75));let best=0;
+for(let lag=lo;lag<=hi;lag++){let a=0,b=0,c=0;for(let i=0;i<size-lag;i++){const x=buf[i*step]-mean,y=buf[(i+lag)*step]-mean;a+=x*y;b+=x*x;c+=y*y;}if(b*c>1e-12)best=Math.max(best,a/Math.sqrt(b*c));}
+if(best>=.48){stats.voiced++;stats.quality+=best;stats.sum+=rms;stats.square+=rms*rms;}}
+function score(s){if(!s||s.frames<20||s.voiced<12)return null;const avg=s.sum/s.voiced,cv=Math.sqrt(Math.max(0,s.square/s.voiced-avg*avg))/Math.max(.001,avg);return Math.round(35*clamp(s.voiced/s.frames/.6)+40*clamp((s.quality/s.voiced-.4)/.55)+25*(1-clamp(.55*cv+3*s.clipped/s.frames)));}
+function applause(audio,n){if(!audio||n===null){if(audio)audio.close().catch(()=>{});return;}const total=n>=90?12:n>=80?8:n>=60?5:3;const len=Math.floor(audio.sampleRate*.14),buf=audio.createBuffer(1,len,audio.sampleRate),d=buf.getChannelData(0);for(let i=0;i<len;i++){let t=i/audio.sampleRate;d[i]=(Math.random()*2-1)*Math.exp(-t*38)*Math.min(1,t*2500);}for(let i=0;i<total;i++){const src=audio.createBufferSource(),filter=audio.createBiquadFilter(),gain=audio.createGain();src.buffer=buf;filter.type='bandpass';filter.frequency.value=1100+(i%4)*350;filter.Q.value=.7;gain.gain.value=.3;src.connect(filter).connect(gain).connect(audio.destination);src.start(audio.currentTime+.05+i*.12);}setTimeout(()=>audio.close().catch(()=>{}),total*120+400);}
+async function consent(){if(!peer)return;dialog.close();const g=++gen;let acquired=null,audio=null;try{if(!navigator.mediaDevices?.getUserMedia)throw Error('ไมโครโฟนไม่รองรับ');audio=new (window.AudioContext||window.webkitAudioContext)();await audio.resume();acquired=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:false},video:false});if(g!==gen){acquired.getTracks().forEach(t=>t.stop());audio.close();return;}ctx=audio;stream=acquired;stats=fresh();analyser=ctx.createAnalyser();analyser.fftSize=4096;ctx.createMediaStreamSource(stream).connect(analyser);armed=true;setPlaying(false);badge.hidden=false;timer=setInterval(sample,140);stream.getTracks().forEach(t=>t.addEventListener('ended',()=>{if(armed){stop();send('stopped',{reason:'ไมค์ถูกตัดการเชื่อมต่อ'});}}));send('ready');}catch(err){if(acquired)acquired.getTracks().forEach(t=>t.stop());if(audio)audio.close().catch(()=>{});if(g===gen){stop();send('stopped',{reason:'เปิดไมค์ไม่ได้ กรุณาตรวจสิทธิ์ไมโครโฟน'});}}}
+document.getElementById('knamYes').onclick=consent;
+document.getElementById('knamNo').onclick=()=>{stop();send('stopped',{reason:'ไม่ได้เปิดไมค์'});};
+dialog.addEventListener('cancel',e=>{e.preventDefault();stop();send('stopped',{reason:'ยกเลิกการเปิดไมค์'});});
+document.getElementById('knamStop').onclick=()=>{stop();send('stopped',{reason:'ปิดไมค์แล้ว'});};
+window.addEventListener('pagehide',()=>stop());
+window.addEventListener('message',e=>{
+if(e.origin!==trusted||!inside(e.source))return;const m=e.data;if(!m||m.channel!==channel||typeof m.id!=='string'||m.id.length>120)return;
+if(m.type==='hello'){if(!peer||peer.source!==e.source||peer.id!==m.id){stop();peer={source:e.source,origin:e.origin,id:m.id};}send('helloAck');return;}
+if(!peer||peer.source!==e.source||peer.id!==m.id)return;
+if(m.type==='enable'){stop();track=typeof m.track==='string'?m.track:'';dialog.showModal();}
+else if(m.type==='play'&&armed&&typeof m.track==='string'&&m.track&&(!track||m.track===track)){track=m.track;setPlaying(m.playing===true);}
+else if(m.type==='stop'){stop();}
+else if(m.type==='finish'){const result=armed&&track===m.track?score(stats):null;const audio=ctx;ctx=null;stop(false);send('result',{track:m.track,score:result});applause(audio,result);}
+});
+})();
+</script>
 </body>
 </html>
