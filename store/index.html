@@ -22,19 +22,54 @@
     <section class="panel">
       <img src="../assets/EduTech-by-K-NAM.webp" alt="EduTech-by-K-NAM">
       <h1>ระบบผู้ดูแลร้าน</h1>
-      <p>จัดการสินค้า ราคา คำสั่งซื้อ และการตั้งค่า<br>ระบบเข้าสู่ระบบที่ปลอดภัยจะเปิดในแท็บใหม่</p>
+      <p>จัดการสินค้า ราคา คำสั่งซื้อ และการตั้งค่า<br>หากเบราว์เซอร์ไม่รองรับหน้าแบบฝัง ให้เปิดระบบที่ปลอดภัยในแท็บใหม่</p>
       <a class="primary" href="https://script.google.com/macros/s/AKfycbzgqNZ0GJzMVT1zOMlFycWcLTsI9q1-U6e6reNrVpMt6tcSUo2syPr_3Xa9REWegfxBTw/exec?admin=1" target="_blank" rel="noopener noreferrer">เข้าสู่ระบบ Admin ↗</a>
       <a class="secondary" href="./">กลับหน้าร้าน</a>
     </section>
   </main>
   <script>
     const adminPage = new URLSearchParams(window.location.search).get('admin') === '1';
+    const frame = document.getElementById('storeFrame');
+    const gate = document.getElementById('adminGate');
+    const gasUrl = 'https://script.google.com/macros/s/AKfycbzgqNZ0GJzMVT1zOMlFycWcLTsI9q1-U6e6reNrVpMt6tcSUo2syPr_3Xa9REWegfxBTw/exec';
+    function fromStoreFrame(source) {
+      try {
+        let current = source;
+        for (let i = 0; current && i < 8; i++) {
+          if (current === frame.contentWindow) return true;
+          if (current === window || current.parent === current) return false;
+          current = current.parent;
+        }
+      } catch (_) {}
+      return false;
+    }
     if (adminPage) {
       document.title = 'EduTech-by-K-NAM | Admin';
-      document.getElementById('adminGate').hidden = false;
+      frame.title = 'EduTech-by-K-NAM ระบบผู้ดูแลร้าน';
+      if (window.top !== window.self) {
+        gate.hidden = false;
+      } else {
+        let proofSent = false;
+        window.addEventListener('message', event => {
+          const msg = event.data;
+          if (!/^https:\/\/[a-z0-9-]+-script\.googleusercontent\.com$/.test(event.origin) ||
+              !msg || msg.type !== 'KNAM_ADMIN_FRAME_CHECK' ||
+              typeof msg.nonce !== 'string' || !/^[a-f0-9]{32}$/.test(msg.nonce) ||
+              !fromStoreFrame(event.source)) return;
+          event.source.postMessage({type: 'KNAM_ADMIN_FRAME_OK', nonce: msg.nonce}, event.origin);
+          proofSent = true;
+        });
+        frame.src = gasUrl + '?admin=1&embed=github';
+        frame.hidden = false;
+        setTimeout(() => {
+          if (!proofSent) {
+            frame.hidden = true;
+            gate.hidden = false;
+          }
+        }, 20000);
+      }
     } else {
-      const frame = document.getElementById('storeFrame');
-      frame.src = 'https://script.google.com/macros/s/AKfycbzgqNZ0GJzMVT1zOMlFycWcLTsI9q1-U6e6reNrVpMt6tcSUo2syPr_3Xa9REWegfxBTw/exec';
+      frame.src = gasUrl;
       frame.hidden = false;
     }
   </script>
