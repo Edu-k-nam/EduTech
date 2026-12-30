@@ -7,15 +7,36 @@
   <title>EduTech-by-K-NAM | Digital Learning Store</title>
   <meta name="description" content="ร้านโปรแกรมและสื่อการศึกษา EduTech-by-K-NAM">
   <link rel="icon" type="image/webp" href="../assets/EduTech-by-K-NAM.webp">
-  <style>html,body{margin:0;width:100%;height:100%;background:#091528}iframe{width:100%;height:100%;border:0;display:block}</style>
+  <style>
+  html,body{margin:0;width:100%;height:100%;background:#091528}
+  iframe{width:100%;height:100%;border:0;display:block}
+  [hidden]{display:none!important}
+  #adminGate{min-height:100%;box-sizing:border-box;display:grid;place-items:center;padding:24px;background:radial-gradient(ellipse at 50% 22%,#273653,#091528 65%);font-family:system-ui,sans-serif;color:#fdf6e7}
+  .panel{width:min(100%,440px);box-sizing:border-box;text-align:center;padding:32px 25px;border:1px solid #b6924b;background:#101e35;border-radius:24px;box-shadow:0 20px 65px #0006}
+  .panel img{width:112px;height:112px;object-fit:contain}.panel h1{color:#f9d98a;font-size:25px;margin:15px 0 7px}.panel p{color:#d1d8e3;line-height:1.65;margin:0 0 22px}.primary,.secondary{display:block;padding:12px 16px;border-radius:14px;text-decoration:none;margin:10px 0;font-weight:700}.primary{color:#1b2030;background:linear-gradient(135deg,#fbe5a5,#d9a43c)}.secondary{border:1px solid #6a7790;color:#e5e8ef}
+  </style>
 </head>
 <body>
-  <iframe id="storeFrame" title="EduTech-by-K-NAM Digital Learning Store" allow="fullscreen; clipboard-write" allowfullscreen></iframe>
+  <iframe id="storeFrame" title="EduTech-by-K-NAM Digital Learning Store" allow="fullscreen; clipboard-write" allowfullscreen hidden></iframe>
+  <main id="adminGate" hidden>
+    <section class="panel">
+      <img src="../assets/EduTech-by-K-NAM.webp" alt="EduTech-by-K-NAM">
+      <h1>ระบบผู้ดูแลร้าน</h1>
+      <p>จัดการสินค้า ราคา คำสั่งซื้อ และการตั้งค่า<br>ระบบเข้าสู่ระบบที่ปลอดภัยจะเปิดในแท็บใหม่</p>
+      <a class="primary" href="https://script.google.com/macros/s/AKfycbzgqNZ0GJzMVT1zOMlFycWcLTsI9q1-U6e6reNrVpMt6tcSUo2syPr_3Xa9REWegfxBTw/exec?admin=1" target="_blank" rel="noopener noreferrer">เข้าสู่ระบบ Admin ↗</a>
+      <a class="secondary" href="./">กลับหน้าร้าน</a>
+    </section>
+  </main>
   <script>
     const adminPage = new URLSearchParams(window.location.search).get('admin') === '1';
-    const webAppUrl = 'https://script.google.com/macros/s/AKfycbzgqNZ0GJzMVT1zOMlFycWcLTsI9q1-U6e6reNrVpMt6tcSUo2syPr_3Xa9REWegfxBTw/exec';
-    document.getElementById('storeFrame').src = webAppUrl + (adminPage ? '?admin=1' : '');
-    if (adminPage) document.title = 'EduTech-by-K-NAM | Admin';
+    if (adminPage) {
+      document.title = 'EduTech-by-K-NAM | Admin';
+      document.getElementById('adminGate').hidden = false;
+    } else {
+      const frame = document.getElementById('storeFrame');
+      frame.src = 'https://script.google.com/macros/s/AKfycbzgqNZ0GJzMVT1zOMlFycWcLTsI9q1-U6e6reNrVpMt6tcSUo2syPr_3Xa9REWegfxBTw/exec';
+      frame.hidden = false;
+    }
   </script>
 </body>
 </html>
